@@ -6,7 +6,6 @@ import type { CveRow } from '../data/load';
 import { searchCves } from '../lib/cve';
 import { AttackIndex } from '../lib/attack';
 import { extractEntities } from '../lib/extract';
-import { productIndex } from '../lib/cve';
 
 export default function CveView(props: { data: Datasets; report: string }) {
   const { data } = props;
@@ -34,9 +33,9 @@ export default function CveView(props: { data: Datasets; report: string }) {
   );
 
   const index = useMemo(() => cveIndex(data.cves), [data.cves]);
+  const activeId = selected ?? results[0]?.row[0] ?? null;
   const attack = useMemo(() => new AttackIndex(data.attack), [data.attack]);
-  const products = useMemo(() => productIndex(data.cves), [data.cves]);
-  const row: CveRow | undefined = selected ? index.get(selected) : undefined;
+  const row: CveRow | undefined = activeId ? index.get(activeId) : undefined;
   const mapped = useMemo(() => (row ? attack.match(`${row[5]} ${row[6].join(' ')}`, 5) : []), [row, attack]);
 
   const critCount = results.filter((r) => r.row[3] === 'CRITICAL').length;
@@ -136,7 +135,7 @@ export default function CveView(props: { data: Datasets; report: string }) {
                     <th>CVE</th>
                     <th>Severity</th>
                     <th>Published</th>
-                    <th>Product</th>
+                    <th>Product / summary</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -144,7 +143,7 @@ export default function CveView(props: { data: Datasets; report: string }) {
                     <tr
                       key={r[0]}
                       className="row"
-                      aria-selected={selected === r[0]}
+                      aria-selected={activeId === r[0]}
                       onClick={() => setSelected(r[0])}
                     >
                       <td className="id">
@@ -155,8 +154,12 @@ export default function CveView(props: { data: Datasets; report: string }) {
                       <td>
                         <Severity value={r[3]} score={r[2]} />
                       </td>
-                      <td className="small muted">{r[1]}</td>
-                      <td className="small">{r[7][0] ?? '—'}</td>
+                      <td className="small muted" style={{ whiteSpace: 'nowrap' }}>
+                        {r[1]}
+                      </td>
+                      <td className="small">
+                        {r[7][0] ?? <span className="muted">{r[5].slice(0, 90)}{r[5].length > 90 ? '…' : ''}</span>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -168,7 +171,7 @@ export default function CveView(props: { data: Datasets; report: string }) {
         <section>
           <div className="col-head">
             <span>Record</span>
-            <span className="right">{row ? row[0] : 'nothing selected'}</span>
+            <span className="right">{row ? row[0] : 'no match'}</span>
           </div>
           <div style={{ padding: 16, maxHeight: 560, overflow: 'auto' }}>
             {!row ? (
@@ -222,7 +225,6 @@ export default function CveView(props: { data: Datasets; report: string }) {
                 ) : (
                   <div className="small muted">none recognised — the description is about a defect, not a behaviour.</div>
                 )}
-                {products.size ? null : null}
               </>
             )}
           </div>

@@ -34,7 +34,8 @@ export default function IntelView(props: { data: Datasets }) {
     return data.kev.rows.filter((r) => new Date(r[4]) >= cutoff).length;
   }, [data.kev]);
 
-  const row: KevRow | undefined = selected ? data.kev.rows.find((r) => r[0] === selected) : undefined;
+  const activeId = selected ?? results[0]?.[0] ?? null;
+  const row: KevRow | undefined = activeId ? data.kev.rows.find((r) => r[0] === activeId) : undefined;
 
   return (
     <>
@@ -111,12 +112,12 @@ export default function IntelView(props: { data: Datasets }) {
                   <tr>
                     <th>CVE</th>
                     <th>Vendor / product</th>
-                    <th>Added</th>
+                    <th style={{ width: 110 }}>Added</th>
                   </tr>
                 </thead>
                 <tbody>
                   {results.slice(0, 200).map((r) => (
-                    <tr key={r[0]} className="row" aria-selected={selected === r[0]} onClick={() => setSelected(r[0])}>
+                    <tr key={r[0]} className="row" aria-selected={activeId === r[0]} onClick={() => setSelected(r[0])}>
                       <td className="id">
                         {r[0]}
                         {r[7] === 'Known' ? <span className="chip signal" style={{ marginLeft: 6 }}>ransom</span> : null}
@@ -124,7 +125,9 @@ export default function IntelView(props: { data: Datasets }) {
                       <td className="small">
                         {r[1]} — {r[2]}
                       </td>
-                      <td className="small muted">{r[4]}</td>
+                      <td className="small muted" style={{ whiteSpace: 'nowrap' }}>
+                        {fmtDate(r[4])}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -141,7 +144,7 @@ export default function IntelView(props: { data: Datasets }) {
         <section>
           <div className="col-head">
             <span>Entry</span>
-            <span className="right">{row ? row[0] : 'nothing selected'}</span>
+            <span className="right">{row ? row[0] : 'no match'}</span>
           </div>
           <div style={{ padding: 16, maxHeight: 560, overflow: 'auto' }}>
             {!row ? (
