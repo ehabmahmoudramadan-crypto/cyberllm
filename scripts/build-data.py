@@ -31,7 +31,7 @@ for v in d['vulnerabilities']:
                 crit = m.get('criteria', '')
                 parts = crit.split(':')
                 if len(parts) > 4:
-                    prods.add(parts[3] + ' ' + parts[4])
+                    prods.add((parts[3] + ' ' + parts[4]).replace('_', ' '))
     refs = [r['url'] for r in c.get('references', [])][:2]
     rows.append([
         c['id'], (c.get('published') or '')[:10], score, sev, vec,
