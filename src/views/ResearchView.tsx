@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Datasets } from '../App';
 import { Empty, Meter, Panel, Stat } from '../components/ui';
 import { buildCorpus, createCorpus, STRATEGY_LABEL } from '../lib/answer';
@@ -27,6 +27,7 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
     [data],
   );
 
+  const ran = useRef(false);
   const run = () => {
     setRunning(true);
     // let the button paint its busy state before the synchronous bench runs
@@ -36,6 +37,14 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
       setRunning(false);
     }, 30);
   };
+
+  useEffect(() => {
+    if (ran.current) return;
+    ran.current = true;
+    run();
+    // the benchmark runs once on open so the page is never a wall of dashes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const best = reports ? reports[reports.length - 1] : null;
   const item = openItem ? BENCH.find((b) => b.id === openItem) : undefined;
@@ -59,7 +68,7 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
 
       <Panel
         title="Benchmark"
-        hint={`${BENCH.length} hand-written questions, ${BENCH.filter((b) => b.unanswerable).length} of them unanswerable from this corpus`}
+        hint={`${BENCH.length} hand-written questions, ${BENCH.filter((b) => b.unanswerable).length} of them unanswerable from this corpus · runs on open`}
         right={
           <button className="btn signal sm" onClick={run} disabled={running}>
             {running ? 'Running…' : reports ? 'Run again' : 'Run benchmark'}
@@ -99,7 +108,7 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
                 <tr>
                   <th>Strategy</th>
                   <th className="num">Accuracy</th>
-                  <th className="num">Citation precision</th>
+                  <th className="num">Top citation</th>
                   <th className="num">Fact coverage</th>
                   <th className="num">Unsupported</th>
                   <th className="num">False answers</th>
@@ -121,7 +130,7 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
                       </div>
                     </td>
                     <td className="num">{Math.round(r.accuracy * 100)}%</td>
-                    <td className="num">{Math.round(r.citationPrecision * 100)}%</td>
+                    <td className="num">{Math.round(r.topCitationRate * 100)}%</td>
                     <td className="num">{Math.round(r.coverage * 100)}%</td>
                     <td className="num">{Math.round(r.unsupportedRate * 100)}%</td>
                     <td className="num">{r.falseAnswers}</td>
@@ -168,6 +177,7 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
         )}
       </Panel>
 
+      {reports ? (
       <Panel title="Per-question results" hint="click a question to read the four answers">
         <table className="data">
           <thead>
@@ -200,8 +210,36 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
           </tbody>
         </table>
       </Panel>
+      ) : (
+        <div className="grid-3">
+          <div className="stat">
+            <div className="label">Step 1 · Retrieve</div>
+            <div style={{ fontFamily: 'var(--display)', fontSize: 15, marginBottom: 4 }}>BM25 over 8,500 passages</div>
+            <div className="small muted">
+              Every CVE description, every KEV entry and every ATT&amp;CK technique is a passage. The question is a
+              bag of content words; the ranker returns the four best passages.
+            </div>
+          </div>
+          <div className="stat">
+            <div className="label">Step 2 · Extract</div>
+            <div style={{ fontFamily: 'var(--display)', fontSize: 15, marginBottom: 4 }}>Claims cut from passages</div>
+            <div className="small muted">
+              No generation. A claim is the identifying sentence of the passage it came from, kept verbatim so the
+              citation is exact.
+            </div>
+          </div>
+          <div className="stat">
+            <div className="label">Step 3 · Verify</div>
+            <div style={{ fontFamily: 'var(--display)', fontSize: 15, marginBottom: 4 }}>0.62 token support floor</div>
+            <div className="small muted">
+              Each claim is re-scored against the passage it cites. Below the floor it is dropped, and if nothing
+              survives the answer is &ldquo;no evidence&rdquo;.
+            </div>
+          </div>
+        </div>
+      )}
 
-      {item ? (
+      {item && reports ? (
         <Panel title="One question, four answers" hint={item.question}>
           {!reports ? (
             <Empty title="Run the benchmark to fill this in" />
@@ -249,7 +287,12 @@ export default function ResearchView(props: { data: Datasets; report: string }) 
         <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
           <li>{BENCH.length} questions, written by one author against this snapshot, with gold records checked by hand. That is a smoke test, not a leaderboard.</li>
           <li>The support check is token overlap between a claim and the passage it cites, floor 0.62. It catches claims that drift away from their source; it does not understand negation or entailment.</li>
-          <li>Accuracy counts the gold record appearing in the answer, either as a citation or as text. It does not grade the prose.</li>
+          <li>Accuracy counts the gold record appearing in the answer, either as a citation or as text. It does not grade the prose. Top citation is stricter: the first record the answer cites has to be the gold one.</li>
+          <li>
+            Both unanswerable questions still got an answer: the floor rejects a question with no shared vocabulary, not
+            one on a nearby topic. That number, {best?.falseAnswers ?? 0} of {BENCH.filter((b) => b.unanswerable).length}, is
+            the most useful thing on this page.
+          </li>
           <li>The template strategy is deliberately bad. It is here to show what an ungrounded answer looks like next to a grounded one, not to represent any real product.</li>
           <li>No commercial model was compared, because none is connected. A comparison with an API model would be a different experiment with a different cost.</li>
         </ul>

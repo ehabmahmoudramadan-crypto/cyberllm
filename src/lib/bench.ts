@@ -11,7 +11,7 @@
  * than an entailment model.
  */
 
-import type { Answer, Claim, Evidence, Strategy } from './answer';
+import type { Answer, Claim, Corpus, Evidence, Strategy } from './answer';
 import { answerQuestion, supportScore, SUPPORT_FLOOR } from './answer';
 
 export interface BenchItem {
@@ -51,13 +51,14 @@ export interface ItemResult {
   answer: Answer;
   hit: boolean;
   citationPrecision: number;
+  topCitation: boolean;
   coverage: number;
   unsupported: number;
   claims: number;
   answeredWhenUnanswerable: boolean;
 }
 
-export function runItem(item: BenchItem, corpus: Evidence[], strategy: Strategy): ItemResult {
+export function runItem(item: BenchItem, corpus: Corpus, strategy: Strategy): ItemResult {
   const answer = answerQuestion(item.question, corpus, strategy);
   const answerText = answer.claims.map((c) => c.text).join(' ');
   const cited = new Set(answer.citations);
@@ -67,6 +68,7 @@ export function runItem(item: BenchItem, corpus: Evidence[], strategy: Strategy)
   const citationPrecision = item.gold.length
     ? (cited.size ? item.gold.filter((g) => cited.has(g)).length / cited.size : 0)
     : 0;
+  const topCitation = Boolean(item.gold.length && answer.citations[0] && item.gold.includes(answer.citations[0]));
 
   const coverage = item.mustContain
     ? (answerText.toLowerCase().includes(item.mustContain.toLowerCase()) ? 1 : 0)
@@ -79,6 +81,7 @@ export function runItem(item: BenchItem, corpus: Evidence[], strategy: Strategy)
     answer,
     hit,
     citationPrecision,
+    topCitation,
     coverage,
     unsupported,
     claims: answer.claims.length,
@@ -91,13 +94,14 @@ export interface StrategyReport {
   items: ItemResult[];
   accuracy: number;
   citationPrecision: number;
+  topCitationRate: number;
   coverage: number;
   unsupportedRate: number;
   answeredRate: number;
   falseAnswers: number;
 }
 
-export function runStrategy(strategy: Strategy, corpus: Evidence[], items = BENCH): StrategyReport {
+export function runStrategy(strategy: Strategy, corpus: Corpus, items = BENCH): StrategyReport {
   const results = items.map((item) => runItem(item, corpus, strategy));
   const answerable = results.filter((r) => !r.item.unanswerable);
   const claims = results.reduce((a, r) => a + r.claims, 0);
@@ -108,6 +112,7 @@ export function runStrategy(strategy: Strategy, corpus: Evidence[], items = BENC
     items: results,
     accuracy: answerable.filter((r) => r.hit).length / (answerable.length || 1),
     citationPrecision: cited.reduce((a, r) => a + r.citationPrecision, 0) / (cited.length || 1),
+    topCitationRate: cited.reduce((a, r) => a + (r.topCitation ? 1 : 0), 0) / (cited.length || 1),
     coverage: answerable.reduce((a, r) => a + r.coverage, 0) / (answerable.length || 1),
     unsupportedRate: claims ? unsupported / claims : 0,
     answeredRate: results.filter((r) => r.answer.claims.length > 0).length / (results.length || 1),
