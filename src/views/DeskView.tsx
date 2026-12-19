@@ -29,7 +29,7 @@ function ReportText(props: {
       <mark
         key={`${e.start}-${i}`}
         id={`span-${e.start}`}
-        className={on ? 'active' : undefined}
+        className={on ? 'active flash' : undefined}
         title={`${KIND_LABEL[e.kind]} · recognised by ${e.via}`}
         onClick={() => props.onPick(e.start)}
         style={{ cursor: 'pointer' }}
@@ -41,6 +41,53 @@ function ReportText(props: {
   });
   nodes.push(text.slice(cursor));
   return <div className="report-text">{nodes}</div>;
+}
+
+
+function Ramp(props: {
+  text: string;
+  entities: Entity[];
+  active: number | null;
+  onPick: (start: number) => void;
+}) {
+  const { text, entities, active } = props;
+  const total = Math.max(1, text.length);
+  const marks = entities.filter((e) => ['cve', 'technique', 'ipv4', 'domain', 'hash'].includes(e.kind));
+  return (
+    <div className="ramp-wrap">
+      <div className="ramp-head">
+        <h2>Where it sits in the report</h2>
+        <span className="hint">every identifier, plotted by its position in the text</span>
+        <span className="legend">
+          <span><i style={{ background: 'var(--signal)' }} />CVE</span>
+          <span><i style={{ background: 'var(--ink)' }} />ATT&amp;CK</span>
+          <span><i style={{ background: '#9aa6b0' }} />indicator</span>
+        </span>
+      </div>
+      <div className="ramp">
+        <div className="track" />
+        {marks.map((e, i) => {
+          const left = (e.start / total) * 100;
+          const cls = e.kind === 'cve' ? 'cve' : e.kind === 'technique' ? 'technique' : 'ioc';
+          const label = e.kind === 'cve' || e.kind === 'technique' ? e.value : '';
+          return (
+            <button
+              key={`${e.start}-${i}`}
+              className={`tick ${cls}`}
+              style={{ left: `${Math.min(99.4, left)}%` }}
+              onClick={() => props.onPick(e.start)}
+              aria-current={active === e.start}
+              title={`${KIND_LABEL[e.kind]}: ${e.value}`}
+            >
+              <span className="stem" />
+              <span className="dot" />
+              {label ? <span className="lab">{label}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export default function DeskView(props: {
@@ -114,7 +161,7 @@ export default function DeskView(props: {
 
   return (
     <>
-      <div className="case-head">
+      <div className="case-head dark">
         <div className="titles">
           <div className="kicker">
             <span>01 · Desk</span>
@@ -216,6 +263,8 @@ export default function DeskView(props: {
             </div>
           </div>
 
+          <Ramp text={analysed} entities={analysis.entities} active={active} onPick={pick} />
+
           <div className="desk">
             <section>
               <div className="col-head">
@@ -240,7 +289,7 @@ export default function DeskView(props: {
                   const kev = analysis.kevHits.get(row[0]);
                   const span = analysis.entities.find((e) => e.kind === 'cve' && e.value === row[0]);
                   return (
-                    <div className="finding" key={row[0]}>
+                    <div className={`finding sev-${(row[3] ?? "unscored").toLowerCase()}`} key={row[0]}>
                       <div className="top">
                         <span className="chip mono dark">{row[0]}</span>
                         <Severity value={row[3]} score={row[2]} />
@@ -286,7 +335,7 @@ export default function DeskView(props: {
                 ) : null}
 
                 {analysis.techs.map((t) => (
-                  <div className="finding" key={t.id}>
+                  <div className="finding sev-technique" key={t.id}>
                     <div className="top">
                       <span className="chip mono">{t.id}</span>
                       <span style={{ fontWeight: 600 }}>{t.name}</span>
