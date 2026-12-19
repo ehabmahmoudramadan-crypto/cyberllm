@@ -1,4 +1,15 @@
 {
+  "name": "cyberllm",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "data": "python3 scripts/build-data.py"
+  },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
