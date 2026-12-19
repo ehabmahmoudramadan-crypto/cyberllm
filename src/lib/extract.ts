@@ -149,17 +149,46 @@ export const KIND_LABEL: Record<EntityKind, string> = {
   cvss: 'Score',
 };
 
-/** Sentence split that keeps offsets, so a summary can cite the original span. */
+/**
+ * Sentence split that keeps offsets, so a summary can cite the original span.
+ * Periods inside numbers (9.16.4, 2.1 GB) and inside domains do not end a
+ * sentence, which is the bug that makes naive splitters mangle version strings.
+ */
 export function splitSentences(text: string): Array<{ text: string; start: number; end: number }> {
   const out: Array<{ text: string; start: number; end: number }> = [];
-  const re = /[^.!?\n]+[.!?]*/g;
-  for (const m of text.matchAll(re)) {
-    const raw = m[0];
+  let start = 0;
+
+  const push = (end: number) => {
+    const raw = text.slice(start, end);
     const trimmed = raw.trim();
-    if (trimmed.length < 2) continue;
-    const lead = raw.length - raw.trimStart().length;
-    const start = m.index! + lead;
-    out.push({ text: trimmed, start, end: start + trimmed.length });
+    if (trimmed.length >= 2) {
+      const lead = raw.length - raw.trimStart().length;
+      out.push({ text: trimmed, start: start + lead, end: start + lead + trimmed.length });
+    }
+  };
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '\n') {
+      push(i);
+      start = i + 1;
+      continue;
+    }
+    if (ch === '.' || ch === '!' || ch === '?') {
+      const prev = text[i - 1] ?? '';
+      const next = text[i + 1] ?? '';
+      // 9.16.4 and 2.1 are numbers, not sentence ends
+      if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue;
+      // a domain or file extension: letter.letter with no space
+      if (ch === '.' && /[a-z0-9]/i.test(prev) && /[a-z0-9]/i.test(next)) continue;
+      let j = i + 1;
+      while (j < text.length && (text[j] === '.' || text[j] === '!' || text[j] === '?')) j += 1;
+      if (j < text.length && !/\s/.test(text[j])) continue;
+      push(j);
+      start = j;
+      i = j - 1;
+    }
   }
+  push(text.length);
   return out;
 }

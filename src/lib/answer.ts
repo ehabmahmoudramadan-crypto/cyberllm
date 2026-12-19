@@ -46,8 +46,21 @@ const STOP = new Set(
   ),
 );
 
+/**
+ * Light suffix folding so "credentials" meets "credential" and "dumping"
+ * meets "dump". Deliberately crude: this is a lexical matcher, not a stemmer.
+ */
+function fold(t: string): string {
+  if (t.length > 5 && t.endsWith('ies')) return `${t.slice(0, -3)}y`;
+  if (t.length > 5 && t.endsWith('ing')) return t.slice(0, -3);
+  if (t.length > 5 && t.endsWith('ed')) return t.slice(0, -2);
+  if (t.length > 4 && t.endsWith('es')) return t.slice(0, -2);
+  if (t.length > 4 && t.endsWith('s') && !t.endsWith('ss')) return t.slice(0, -1);
+  return t;
+}
+
 function contentTokens(s: string): string[] {
-  return tokenize(s).filter((t) => !STOP.has(t));
+  return [...new Set(tokenize(s).filter((t) => !STOP.has(t)).map(fold))];
 }
 
 /** Fraction of a claim's content tokens that appear in the cited passage. */
@@ -62,33 +75,74 @@ export function supportScore(claim: string, evidence: string): number {
 
 export const SUPPORT_FLOOR = 0.62;
 
-function scoreDocs(query: string, docs: Evidence[]): Array<{ doc: Evidence; score: number }> {
-  const terms = contentTokens(query);
-  if (!terms.length) return [];
-  const df = new Map<string, number>();
-  const prepared = docs.map((doc) => {
-    const tf = new Map<string, number>();
-    const toks = contentTokens(`${doc.title} ${doc.text}`);
-    for (const t of toks) tf.set(t, (tf.get(t) ?? 0) + 1);
-    for (const t of terms) if (tf.has(t)) df.set(t, (df.get(t) ?? 0) + 1);
-    return { doc, tf, len: toks.length || 1 };
-  });
-  const N = prepared.length || 1;
-  const avg = prepared.reduce((a, p) => a + p.len, 0) / N;
-  const k1 = 1.3;
-  const b = 0.7;
-  const out: Array<{ doc: Evidence; score: number }> = [];
-  for (const p of prepared) {
-    let score = 0;
-    for (const t of terms) {
-      const f = p.tf.get(t) ?? 0;
-      if (!f) continue;
-      const idf = Math.log(1 + (N - (df.get(t) ?? 0) + 0.5) / ((df.get(t) ?? 0) + 0.5));
-      score += idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * p.len) / avg)));
-    }
-    if (score > 0) out.push({ doc: p.doc, score });
+/** Pre-tokenised corpus so a question costs one pass over term frequencies. */
+export class Corpus {
+  private tfs: Array<Map<string, number>>;
+  private titles: Array<Set<string>>;
+  private lens: number[];
+  private df = new Map<string, number>();
+  private avg = 1;
+
+  constructor(readonly docs: Evidence[]) {
+    this.tfs = docs.map((d) => {
+      const tf = new Map<string, number>();
+      for (const t of contentTokens(`${d.title} ${d.text}`)) tf.set(t, (tf.get(t) ?? 0) + 1);
+      for (const t of tf.keys()) this.df.set(t, (this.df.get(t) ?? 0) + 1);
+      return tf;
+    });
+    this.titles = docs.map((d) => new Set(contentTokens(d.title)));
+    this.lens = this.tfs.map((tf) => [...tf.values()].reduce((a, b) => a + b, 0) || 1);
+    this.avg = this.lens.reduce((a, b) => a + b, 0) / (this.lens.length || 1);
   }
-  return out.sort((x, y) => y.score - x.score);
+
+  /** Which corpus kinds the question is about, from the words it uses. */
+  private intent(question: string): Set<EvidenceKind> {
+    const q = question.toLowerCase();
+    const out = new Set<EvidenceKind>();
+    if (/\btechnique|att&ck|mitre|tactic/.test(q)) out.add('technique');
+    if (/\bcve\b|vulnerab|flaw/.test(q)) {
+      out.add('cve');
+      out.add('kev');
+    }
+    return out;
+  }
+
+  search(question: string, k = 4): Array<{ doc: Evidence; score: number; matched: number; rare: number; inTitle: number }> {
+    const terms = contentTokens(question);
+    if (!terms.length) return [];
+    const N = this.docs.length || 1;
+    const k1 = 1.3;
+    const b = 0.7;
+    const out: Array<{ doc: Evidence; score: number; matched: number; rare: number; inTitle: number }> = [];
+    const intent = this.intent(question);
+    for (let i = 0; i < this.docs.length; i += 1) {
+      const tf = this.tfs[i];
+      let score = 0;
+      let matched = 0;
+      let rare = 0;
+      let inTitle = 0;
+      for (const t of terms) {
+        const f = tf.get(t);
+        if (!f) continue;
+        matched += 1;
+        const df = this.df.get(t) ?? 0;
+        if (df <= 2) rare += 1;
+        if (this.titles[i].has(t)) inTitle += 1;
+        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+        score += idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * this.lens[i]) / this.avg)));
+      }
+      if (score > 0) {
+        if (inTitle > 0) score *= 1 + 0.6 * inTitle;
+        if (intent.has(this.docs[i].kind)) score *= 1.6;
+        out.push({ doc: this.docs[i], score, matched, rare, inTitle });
+      }
+    }
+    return out.sort((x, y) => y.score - x.score).slice(0, k);
+  }
+}
+
+export function createCorpus(evidence: Evidence[]): Corpus {
+  return new Corpus(evidence);
 }
 
 export const RETRIEVAL_FLOOR = 1.1;
@@ -156,7 +210,7 @@ const TEMPLATE_ANSWER =
   'Attackers probably gained initial access through a public-facing service, then moved laterally. ' +
   'Patching to the latest version and rotating credentials should resolve the exposure.';
 
-export function answerQuestion(question: string, corpus: Evidence[], strategy: Strategy): Answer {
+export function answerQuestion(question: string, corpus: Corpus, strategy: Strategy): Answer {
   if (strategy === 'template') {
     const claims: Claim[] = TEMPLATE_ANSWER.split(/(?<=\.)\s/)
       .filter(Boolean)
@@ -170,9 +224,20 @@ export function answerQuestion(question: string, corpus: Evidence[], strategy: S
     };
   }
 
-  const ranked = scoreDocs(question, corpus);
-  const top = ranked.slice(0, 4);
-  const sufficient = top.length > 0 && top[0].score >= RETRIEVAL_FLOOR;
+  const top = corpus.search(question, 4);
+  const qTerms = contentTokens(question);
+  const hasIdentifier = /CVE-\d{4}-\d{4,7}|T\d{4}/i.test(question);
+  // Sharing one common word with a passage is not evidence. Accept an
+  // identifier match, at least 45% of the question's content words, or one
+  // genuinely rare term (a tool name such as "kerberoasting") in a strong hit.
+  const needMatched = Math.max(2, Math.ceil(qTerms.length * 0.45));
+  const best = top[0];
+  const enoughOverlap =
+    Boolean(best) &&
+    (hasIdentifier ||
+      best.matched >= Math.min(needMatched, qTerms.length) ||
+      (best.inTitle >= 1 && best.score >= 4));
+  const sufficient = Boolean(best) && best.score >= RETRIEVAL_FLOOR && enoughOverlap;
 
   if (!sufficient) {
     return {
@@ -180,8 +245,8 @@ export function answerQuestion(question: string, corpus: Evidence[], strategy: S
       claims: [],
       citations: [],
       insufficient: true,
-      note: top.length
-        ? `Best passage scored ${top[0].score.toFixed(2)} against a floor of ${RETRIEVAL_FLOOR}.`
+      note: best
+        ? `Best passage scored ${best.score.toFixed(2)} (floor ${RETRIEVAL_FLOOR}) on ${best.matched} shared content word${best.matched === 1 ? '' : 's'}.`
         : 'No passage in the corpus shares a content word with the question.',
     };
   }
@@ -193,7 +258,9 @@ export function answerQuestion(question: string, corpus: Evidence[], strategy: S
   claims = claims.map((c) => ({ ...c, supported: c.support >= SUPPORT_FLOOR }));
 
   if (strategy === 'retrieval') {
-    claims = claims.map((c) => ({ ...c, citations: [] }));
+    // No citation means nothing to check: the claim is unverifiable, and this
+    // experiment counts that as unsupported rather than pretending otherwise.
+    claims = claims.map((c) => ({ ...c, citations: [], supported: false }));
   }
 
   if (strategy === 'verified') {

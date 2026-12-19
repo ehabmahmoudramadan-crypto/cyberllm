@@ -90,7 +90,7 @@ export const INDICATORS: Indicator[] = [
 ];
 
 function namePhrases(t: TechniqueRow): string[] {
-  const base = t.name.toLowerCase();
+  const base = t[1].toLowerCase();
   const out = [base];
   const colon = base.indexOf(':');
   if (colon > 0) {
