@@ -26,9 +26,13 @@ export default function AttackView(props: { data: Datasets; report: string }) {
   const idx = useMemo(() => new AttackIndex(data.attack), [data.attack]);
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<string | null>('T1003.001');
+  const [onlyHits, setOnlyHits] = useState(true);
 
   const hits = useMemo(() => idx.match(props.report, 14), [idx, props.report]);
   const hitIds = useMemo(() => new Set(hits.map((h) => h.id)), [hits]);
+  // a hit on a sub-technique lights up its parent in the matrix
+  const parentHit = useMemo(() => new Set([...hitIds].map((id) => id.split('.')[0])), [hitIds]);
+  const isHit = (id: string) => hitIds.has(id) || parentHit.has(id);
 
   const byTactic = useMemo(() => idx.byTactic(), [idx]);
   const query = q.trim().toLowerCase();
@@ -100,7 +104,7 @@ export default function AttackView(props: { data: Datasets; report: string }) {
               {searchResults.map((t) => (
                 <button
                   key={t[0]}
-                  className={`tech-btn ${hitIds.has(t[0]) ? 'hit' : ''}`}
+                  className={`tech-btn ${isHit(t[0]) ? 'hit' : ''}`}
                   style={{ width: 220 }}
                   onClick={() => setSelected(t[0])}
                 >
@@ -116,20 +120,31 @@ export default function AttackView(props: { data: Datasets; report: string }) {
           )
         ) : (
           <div className="matrix">
-            {TACTIC_ORDER.filter((t) => byTactic.has(t)).map((tac) => {
-              const list = byTactic.get(tac)!;
+            {TACTIC_ORDER.filter((t) => byTactic.has(t))
+              .filter((tac) => !onlyHits || (byTactic.get(tac) ?? []).some((x) => hitIds.has(x[0])))
+              .map((tac) => {
+              const full = byTactic.get(tac)!;
+              const list = onlyHits ? full.filter((t) => isHit(t[0])) : full;
               const meta = data.attack.tactics[tac];
-              const hitCount = list.filter((t) => hitIds.has(t[0])).length;
+              const hitCount = full.filter((t) => isHit(t[0])).length;
               return (
                 <div className="tactic-col" key={tac}>
                   <div className="tactic-name">
                     <span>{meta?.[1] ?? tac}</span>
-                    <span>{hitCount ? <b style={{ color: 'var(--signal)' }}>{hitCount}</b> : list.length}</span>
+                    <span>
+                      {onlyHits ? (
+                        <b style={{ color: 'var(--signal)' }}>{hitCount}</b>
+                      ) : (
+                        <>
+                          {hitCount ? <b style={{ color: 'var(--signal)' }}>{hitCount}</b> : null} / {full.length}
+                        </>
+                      )}
+                    </span>
                   </div>
                   {list.map((t) => (
                     <button
                       key={t[0]}
-                      className={`tech-btn ${hitIds.has(t[0]) ? 'hit' : ''}`}
+                      className={`tech-btn ${isHit(t[0]) ? 'hit' : ''}`}
                       onClick={() => setSelected(t[0])}
                       aria-pressed={selected === t[0]}
                     >
@@ -142,6 +157,11 @@ export default function AttackView(props: { data: Datasets; report: string }) {
             })}
           </div>
         )}
+        <div className="divider" />
+        <label className="small" style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          <input type="checkbox" checked={onlyHits} onChange={(e) => setOnlyHits(e.target.checked)} style={{ width: 15, height: 15 }} />
+          show only the tactics this report touches
+        </label>
       </Panel>
 
       <Panel title="Technique" hint={parent ? `sub-technique of ${parent[0]} ${parent[1]}` : 'enterprise ATT&CK'}>
