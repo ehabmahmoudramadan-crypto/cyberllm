@@ -493,12 +493,12 @@ table.data tr.row:focus-visible { outline: 2px solid var(--focus); outline-offse
 
 /* panels and sections arrive rather than snap */
 .panel, .desk, .ramp-wrap, .statstrip, .case-head {
-  animation: rise 320ms var(--ease) both;
+  animation: rise 320ms var(--ease);
 }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { transform: translateY(6px); } to { transform: none; } }
 
 /* tab and view swaps */
-.main-inner { animation: fade 220ms var(--ease) both; }
+.main-inner { animation: fade 220ms var(--ease); }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* meters grow when they appear */
@@ -508,7 +508,7 @@ table.data tr.row:focus-visible { outline: 2px solid var(--focus); outline-offse
 .countup { font-variant-numeric: tabular-nums; }
 
 /* loading shimmer on the bar is already there; make the text pulse */
-.loading { animation: fade 400ms var(--ease) both; }
+.loading { animation: fade 400ms var(--ease); }
 
 /* responsive: the ramp keeps its dots, drops its labels on a phone */
 @media (max-width: 720px) {

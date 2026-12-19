@@ -26,7 +26,16 @@ export function CountUp(props: { value: number; duration?: number; suffix?: stri
       else from.current = value;
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    // If frames never run (background tab, throttled browser), land on the
+    // real value rather than leaving a partial number on screen.
+    const settle = window.setTimeout(() => {
+      setShown(value);
+      from.current = value;
+    }, duration + 250);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(settle);
+    };
   }, [value, duration]);
 
   return (
