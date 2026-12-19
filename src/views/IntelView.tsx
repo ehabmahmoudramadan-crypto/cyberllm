@@ -117,7 +117,19 @@ export default function IntelView(props: { data: Datasets }) {
                 </thead>
                 <tbody>
                   {results.slice(0, 200).map((r) => (
-                    <tr key={r[0]} className="row" aria-selected={activeId === r[0]} onClick={() => setSelected(r[0])}>
+                    <tr
+                      key={r[0]}
+                      className="row"
+                      aria-selected={activeId === r[0]}
+                      tabIndex={0}
+                      onClick={() => setSelected(r[0])}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault();
+                          setSelected(r[0]);
+                        }
+                      }}
+                    >
                       <td className="id">
                         {r[0]}
                         {r[7] === 'Known' ? <span className="chip signal" style={{ marginLeft: 6 }}>ransom</span> : null}

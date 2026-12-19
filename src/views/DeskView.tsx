@@ -8,6 +8,7 @@ import { cvesForProduct, kevFor, productIndex } from '../lib/cve';
 import { AttackIndex } from '../lib/attack';
 import { extractTimeline, summarise } from '../lib/summarize';
 import { answerQuestion, buildCorpus, createCorpus, STRATEGY_LABEL } from '../lib/answer';
+import { CountUp } from '../components/CountUp';
 import { SAMPLE_REPORT } from '../data/sample';
 
 const KIND_ORDER: Array<Entity['kind']> = ['cve', 'technique', 'product', 'ipv4', 'domain', 'url', 'hash', 'email', 'port', 'cvss'];
@@ -32,6 +33,15 @@ function ReportText(props: {
         className={on ? 'active flash' : undefined}
         title={`${KIND_LABEL[e.kind]} · recognised by ${e.via}`}
         onClick={() => props.onPick(e.start)}
+        onKeyDown={(ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            props.onPick(e.start);
+          }
+        }}
+        tabIndex={0}
+        role="button"
+        aria-label={`${KIND_LABEL[e.kind]} ${e.value}, jump to it in the report`}
         style={{ cursor: 'pointer' }}
       >
         {text.slice(e.start, e.end)}
@@ -233,19 +243,19 @@ export default function DeskView(props: {
             <div>
               <div className="k">CVEs named</div>
               <div className="v">
-                {analysis.rows.length} <small>of {analysis.ids.length} ids</small>
+                <CountUp value={analysis.rows.length} /> <small>of {analysis.ids.length} ids</small>
               </div>
             </div>
             <div>
               <div className="k">Known exploited</div>
               <div className="v">
-                {analysis.kevHits.size} <small>in CISA KEV</small>
+                <CountUp value={analysis.kevHits.size} /> <small>in CISA KEV</small>
               </div>
             </div>
             <div>
               <div className="k">ATT&amp;CK techniques</div>
               <div className="v">
-                {analysis.techs.length} <small>lexical match</small>
+                <CountUp value={analysis.techs.length} /> <small>lexical match</small>
               </div>
             </div>
             <div>
@@ -430,7 +440,18 @@ export default function DeskView(props: {
                   </thead>
                   <tbody>
                     {analysis.timeline.slice(0, 12).map((e, i) => (
-                      <tr key={i} className="row" onClick={() => pick(e.start)}>
+                      <tr
+                        key={i}
+                        className="row"
+                        tabIndex={0}
+                        onClick={() => pick(e.start)}
+                        onKeyDown={(ev) => {
+                          if (ev.key === 'Enter' || ev.key === ' ') {
+                            ev.preventDefault();
+                            pick(e.start);
+                          }
+                        }}
+                      >
                         <td className="id">{e.when}</td>
                         <td>{e.text.length > 150 ? `${e.text.slice(0, 150)}…` : e.text}</td>
                       </tr>

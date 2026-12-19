@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CountUp } from './CountUp';
 
 export function Panel(props: {
   title: string;
@@ -25,7 +26,7 @@ export function Stat(props: { label: string; value: ReactNode; unit?: string; fo
     <div className="stat">
       <div className="label">{props.label}</div>
       <div className="bignum">
-        {props.value}
+        {typeof props.value === 'number' ? <CountUp value={props.value} /> : props.value}
         {props.unit ? <span className="unit">{props.unit}</span> : null}
       </div>
       {props.foot ? <div className="small muted" style={{ marginTop: 6 }}>{props.foot}</div> : null}

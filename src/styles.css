@@ -460,3 +460,110 @@ textarea { resize: vertical; line-height: 1.55; }
 .finding.sev-medium::before { background: #c9a227; }
 .finding.sev-technique::before { background: var(--ink); }
 .finding .claim { font-size: 14px; }
+
+/* ==========================================================================
+   Interaction pass: nothing is dead. Every control has hover, focus-visible
+   and active states with a transition, state changes animate, and the whole
+   app is reachable from the keyboard.
+   ========================================================================== */
+
+.nav-item, .btn, .tab, .chip, .tech-btn, .linkish, table.data tr.row, .report-text mark, .ramp .tick, .finding .cite {
+  transition: background 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease),
+    box-shadow 160ms var(--ease), transform 120ms var(--ease), opacity 160ms var(--ease);
+}
+
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
+.nav-item:active { transform: translateX(1px); }
+.tab:active { transform: translateY(1px); }
+.tech-btn:active { transform: scale(0.99); }
+.ramp .tick:active .dot { transform: scale(1.9); }
+.chip { cursor: default; }
+button.chip { cursor: pointer; }
+button.chip:hover { border-color: var(--ink-2); background: var(--paper-2); color: var(--ink); }
+button.chip.signal:hover { border-color: var(--signal); }
+.finding .cite:hover { background: var(--signal); color: #fff; border-color: var(--signal); }
+.finding .cite:active { transform: translateY(1px); }
+table.data tr.row:active { background: var(--paper-2); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--focus); }
+
+/* keyboard focus on the dark band and inside tables */
+.case-head.dark :focus-visible { outline: 2px solid #ffb9ab; outline-offset: 3px; }
+table.data tr.row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.report-text mark:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* panels and sections arrive rather than snap */
+.panel, .desk, .ramp-wrap, .statstrip, .case-head {
+  animation: rise 320ms var(--ease) both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* tab and view swaps */
+.main-inner { animation: fade 220ms var(--ease) both; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* meters grow when they appear */
+.meter > i { transition: width 520ms var(--ease); }
+
+/* counters */
+.countup { font-variant-numeric: tabular-nums; }
+
+/* loading shimmer on the bar is already there; make the text pulse */
+.loading { animation: fade 400ms var(--ease) both; }
+
+/* responsive: the ramp keeps its dots, drops its labels on a phone */
+@media (max-width: 720px) {
+  .ramp { height: 56px; }
+  .ramp .tick .lab { display: none; }
+  .ramp-head .legend { display: none; }
+  .case-head.dark h1 { max-width: none; }
+  .statstrip > div { flex: 1 1 50%; }
+  .desk { border-left: 0; border-right: 0; border-radius: 0; }
+  table.data th, table.data td { padding: 8px 8px; }
+  .case-head .actions { width: 100%; }
+  .case-head .actions .btn { flex: 1; justify-content: center; }
+}
+
+/* ---------- phone: no horizontal scroll, nothing overlapping ---------- */
+
+@media (max-width: 720px) {
+  html, body { overflow-x: hidden; }
+
+  .topbar { height: auto; min-height: var(--top-h); flex-wrap: wrap; gap: 6px 12px; padding: 6px 12px; }
+  .topbar .meta:nth-of-type(2) { display: none; }
+  .topbar .sep { display: none; }
+  .topbar .brandmark { font-size: 13px; }
+
+  .rail { overflow: hidden; }
+  .nav { gap: 2px; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-item { flex: 0 0 auto; font-size: 13px; padding: 8px 9px; }
+
+  .main { padding: 14px 12px 48px; }
+  .case-head.dark { margin: -14px -12px 12px; padding: 18px 14px 16px; }
+  .case-head.dark h1 { font-size: 24px; line-height: 1.12; }
+  .case-head.dark .sub { font-size: 12.5px; }
+  .case-head .actions { flex-wrap: wrap; gap: 6px; }
+  .case-head .actions .btn { flex: 1 1 auto; }
+
+  .statstrip { flex-wrap: wrap; }
+  .statstrip > div { flex: 1 1 100%; border-right: 0; border-bottom: 1px solid var(--line-soft); padding: 8px 12px; }
+  .statstrip > div:last-child { border-bottom: 0; }
+  .statstrip .v { font-size: 18px; }
+
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .filters .field.w-narrow { flex: 1 1 45%; }
+  .panel > header { padding: 12px; }
+  .panel .body { padding: 12px; }
+  .ramp-head { flex-wrap: wrap; gap: 4px; }
+  .ramp-head .hint { flex: 1 1 100%; }
+}
+
+@media (max-width: 720px) {
+  .topbar .meta { display: none; }
+  .topbar .spacer { display: none; }
+  .topbar { justify-content: space-between; }
+  .shell, .main, .main-inner, .rail, .nav, .panel, .desk, .ramp-wrap, .statstrip { max-width: 100%; }
+  .main { overflow-x: hidden; }
+  .case-head.dark h1, .page-head h1 { overflow-wrap: anywhere; }
+  .report-text { overflow-wrap: anywhere; }
+}

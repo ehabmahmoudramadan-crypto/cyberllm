@@ -144,7 +144,14 @@ export default function CveView(props: { data: Datasets; report: string }) {
                       key={r[0]}
                       className="row"
                       aria-selected={activeId === r[0]}
+                      tabIndex={0}
                       onClick={() => setSelected(r[0])}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault();
+                          setSelected(r[0]);
+                        }
+                      }}
                     >
                       <td className="id">
                         {r[0]}
