@@ -27,8 +27,13 @@ const VIEWS = [
 
 type ViewId = (typeof VIEWS)[number]['id'];
 
+const isView = (v: string): v is ViewId => VIEWS.some((x) => x.id === v);
+
 export default function App() {
-  const [view, setView] = useState<ViewId>('desk');
+  const [view, setView] = useState<ViewId>(() => {
+    const h = window.location.hash.replace('#', '');
+    return isView(h) ? h : 'desk';
+  });
   const [data, setData] = useState<Datasets | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState(SAMPLE_REPORT);
@@ -47,8 +52,18 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash.replace('#', '');
+      setView(isView(h) ? h : 'desk');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   const go = (id: ViewId) => {
     setView(id);
+    if (window.location.hash !== `#${id}`) window.location.hash = id;
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
